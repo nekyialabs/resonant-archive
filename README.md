@@ -258,7 +258,7 @@ v0.1 kept vectors in a Chroma folder with a different model, so they can't be ca
 
 ## License
 
-[Apache License 2.0](LICENSE). Versions before 2.0.0 were released under the Codependent AI Source-Available License.
+[Apache License 2.0](LICENSE). Versions before 2.0.0 were released under a source-available license.
 
 ## Credits
 

@@ -136,7 +136,7 @@ Initial public release. Modernized from an earlier internal tool (`vault-archive
 
 ### Licensed under
 
-[Apache License 2.0](LICENSE). Earlier releases (0.1.x) were under the Codependent AI Source-Available License; 2.0.0 and later are Apache-2.0.
+[Apache License 2.0](LICENSE). Earlier releases (0.1.x) were under a source-available license; 2.0.0 and later are Apache-2.0.
 
 [Unreleased]: https://github.com/nekyialabs/resonant-archive/compare/v2.1.0...HEAD
 [2.1.0]: https://github.com/nekyialabs/resonant-archive/compare/v2.0.1...v2.1.0
