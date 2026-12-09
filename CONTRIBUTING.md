@@ -7,7 +7,7 @@ Thanks for your interest in contributing. `resonant-archive` is a focused tool �
 - **Bug reports** — [GitHub Issues](https://github.com/nekyialabs/resonant-archive/issues)
 - **Feature proposals** — [GitHub Issues](https://github.com/nekyialabs/resonant-archive/issues) (open an issue before writing code for anything non-trivial)
 - **Questions & discussion** — [GitHub Discussions](https://github.com/nekyialabs/resonant-archive/discussions) (if enabled)
-- **Everything else** — [nekyialabs.com](https://nekyialabs.com)
+- **Everything else** — [hello@nekyialabs.com](mailto:hello@nekyialabs.com)
 
 ## What we welcome
 

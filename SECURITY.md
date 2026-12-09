@@ -11,7 +11,7 @@
 
 **Do not open a public issue for security vulnerabilities.**
 
-Report it privately through GitHub: the **Security** tab of [nekyialabs/resonant-archive](https://github.com/nekyialabs/resonant-archive) ("Report a vulnerability"), with:
+Report it privately through GitHub: the **Security** tab of [nekyialabs/resonant-archive](https://github.com/nekyialabs/resonant-archive) ("Report a vulnerability"), or email [hello@nekyialabs.com](mailto:hello@nekyialabs.com), with:
 
 - Description of the vulnerability
 - Steps to reproduce
