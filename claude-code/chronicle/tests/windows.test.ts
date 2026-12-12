@@ -2,7 +2,7 @@
 // bytes) and the archive is listed, searched and read through $.fs. The other tests run the POSIX path untouched.
 import { test, expect } from 'claude-code/testing'
 import { rig, settle, norm } from './harness'
-import { b64utf16le } from '../hooks/register'
+import { b64utf16le, hmacHex, macMessage, msgAnchor } from '../hooks/register'
 
 let n = 0
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`
@@ -151,4 +151,40 @@ test('on Windows recall reads a mirror file that was saved with CRLF line ending
   expect(out).not.toContain('\r')
   const around = textOf(await $.tool.call({ tool: 'mcp__chronicle__recall', around: 'aaaaaaaa-0000-4000-8000-000000000001' }))
   expect(around).toContain('balcony')
+})
+
+// ---- assembly reads its evidence through $.fs too (claude-code-toolkit#2: with no rg.exe, a manual /squish skipped
+// assembly with "ripgrep was not found" and ran the split compaction) ----
+
+test('on Windows a manual compaction assembles from the memories, reading the mirror through $.fs, no rg', async ($, on) => {
+  const id = (i: number) => `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, '0')}`
+  const t0 = Date.UTC(2026, 0, 4, 9)
+  const text = (i: number) => `${i % 2 ? 'prompt' : 'reply'} number ${i} ` + 'x'.repeat(3600)
+  const msgs = Array.from({ length: 20 }, (_, k) => ({ role: k % 2 ? 'assistant' : 'user', text: text(k + 1), toolUses: [] }))
+  const rowLine = (i: number) => JSON.stringify({ t: t0 + i * 1000, sid: 'sess-1', uuid: id(i), door: i % 2 ? 'prompt' : 'response', origin: { kind: i % 2 ? 'composer' : 'model' }, role: i % 2 ? 'user' : 'assistant', text: text(i) })
+  const fresh = JSON.stringify({ t: t0, event: 'session_fresh', sid: 'sess-1', how: 'start' })
+  // two day files, the first saved with CRLF
+  const day1 = [fresh, ...[1, 2, 3, 4, 5, 6].map(rowLine)].join('\r\n') + '\r\n'
+  const day2 = Array.from({ length: 14 }, (_, k) => rowLine(k + 7)).join('\n') + '\n'
+  const key = new Uint8Array(32).fill(0x11)
+  const mem: Record<string, unknown> = { t: t0 + 99_000, event: 'memory', level: 1, sid: 'sess-1', ordinal: 0, from_uuid: id(1), to_uuid: id(8), t_from: t0 + 1000, t_to: t0 + 8000, first_text_snippet: msgAnchor(text(1)), last_text_snippet: msgAnchor(text(8)), text: 'I remember the first four exchanges.' }
+  mem.mac = await hmacHex(key, macMessage(mem))
+  const r = winRig(on, {
+    config: { timezone: 'UTC', memories: { enabled: true, assemble: 'manual' }, compaction: { tailTokens: 3000, maxTailTokens: 5000, minOlderMessages: 2 } },
+    usage: { tokens: 40_000, window: 1_000_000 },
+    files: {
+      [`${ROOT}/.chronicle.json`]: JSON.stringify({ timezone: 'UTC', format: 1 }),
+      [`${ROOT}/2026-01-04/sess-1.jsonl`]: day1,
+      [`${ROOT}/2026-01-05/sess-1.jsonl`]: day2,
+      [`${ROOT}/2026-01-05/sess-1.memories.jsonl`]: JSON.stringify(mem) + '\n',
+    },
+  })
+  r.store.set('memoryMacKey', '11'.repeat(32))
+  on('session.compact', async () => ({ messages: [{ role: 'user', text: 'SUMMARY OF OLDER', toolUses: [] }] }))
+  await $.session.start({ source: 'resume', cwd: 'C:\\work' } as any)
+  const out: any = await $.session.compact({ trigger: 'manual', messages: msgs } as any)
+  expect(r.runs.map(x => x.argv.join(' ')).filter(a => /^(rg|cat|sh)\b/.test(a))).toEqual([])
+  expect(r.logs.join('\n')).not.toContain('ripgrep')
+  expect(r.logs.filter(l => l.includes('not assembled'))).toEqual([])
+  expect(out.messages[0].text).toContain('I remember the first four exchanges.')
 })

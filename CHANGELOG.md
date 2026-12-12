@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **chronicle: memory assembly no longer needs ripgrep on Windows.** `memoryEvidence` still called `rg` twice (the mirror's row heads, then the rows assembly anchors on) with no Windows branch, so on a Windows machine without `rg.exe` a manual `/squish` printed "ripgrep was not found" and fell back to the split compaction, though the README and the session-start check both said Windows needed no ripgrep. On Windows it now reads the session's mirror files once through `$.fs` (CRLF tolerated, the same 4 MiB per-file limit as recall) and takes both passes from those lines; Linux and macOS are unchanged. The README says `tools.rgPath` is ignored on Windows for recall and assembly alike. A new test in `tests/windows.test.ts` runs a manual compaction on a Windows host end to end and checks that it assembles with no `rg` run. chronicle is now 0.1.2. Reported in nekyialabs/claude-code-toolkit#2.
+
 ## [2.1.0] - 2026-11-10
 
 Resonant-archive runs on Windows: the Python package and the chronicle mod, checked on Windows 11 and in CI on every pull request. Redaction learns Windows and PowerShell shapes. Linux and macOS behave as before.

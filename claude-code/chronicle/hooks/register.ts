@@ -2465,9 +2465,23 @@ async function memoryEvidence($: EngineInterface, root: string, sessionId: strin
   }
   if (!mems.length) return unsigned ? `${unsigned} memories failed their signature check` : 'no memories for this session yet'
   if (!rowFiles.length) return 'no mirror file for this session'
-  const r = await rgRun($, ['--no-config', '--no-ignore', '--hidden', '--sort', 'path', '--only-matching', '--no-filename', '--no-line-number', '--no-heading', '--color', 'never', '-e', MIRROR_ROW_HEAD, '-e', MIRROR_EVENT_HEAD, '--', ...rowFiles.map(f => f.path)], RECALL_RUN_MS)
-  if (r.exitCode > 1) return `mirror not read (${r.stderr.trim().split('\n')[0]?.slice(0, 200) || `exit ${r.exitCode}`})`
-  if (r.isStdoutTruncated) return 'mirror too large to read in one pass'
+  // POSIX: ripgrep pulls out the head of every row, then (below) the rows that are wanted whole. Windows: there is no
+  // ripgrep to rely on, so the session's mirror files are read once through $.fs and both passes work on those lines
+  // (the JS heads below are anchored, so a whole line reads the same as its head). A file over the 4 MiB read limit
+  // counts as too large, as rg's capped stdout does.
+  let heads: string[]
+  let whole: string[] | undefined
+  if (isWin) {
+    const w = await readWhole($, [...rowFiles].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map(f => f.path))
+    if (w.isStdoutTruncated) return 'mirror too large to read in one pass'
+    if (w.exitCode !== 0) return `mirror not read (exit ${w.exitCode})`
+    heads = whole = w.stdout.split('\n')
+  } else {
+    const r = await rgRun($, ['--no-config', '--no-ignore', '--hidden', '--sort', 'path', '--only-matching', '--no-filename', '--no-line-number', '--no-heading', '--color', 'never', '-e', MIRROR_ROW_HEAD, '-e', MIRROR_EVENT_HEAD, '--', ...rowFiles.map(f => f.path)], RECALL_RUN_MS)
+    if (r.exitCode > 1) return `mirror not read (${r.stderr.trim().split('\n')[0]?.slice(0, 200) || `exit ${r.exitCode}`})`
+    if (r.isStdoutTruncated) return 'mirror too large to read in one pass'
+    heads = r.stdout.split('\n')
+  }
   const seq: SeqRow[] = []
   let freshMarked = false
   let compacted = false
@@ -2485,7 +2499,7 @@ async function memoryEvidence($: EngineInterface, root: string, sessionId: strin
     if (x[3] === 'compaction') compacted = true
     else if (!x[4]) counted++
   }
-  for (const line of r.stdout.split('\n')) if (line) take(line)
+  for (const line of heads) if (line) take(line)
   for (const line of pendingLines(false)) take(line)
 
   // The rows planAssembly compares against the context: the second counted row, and the row after each memory.
@@ -2502,7 +2516,9 @@ async function memoryEvidence($: EngineInterface, root: string, sessionId: strin
     try { o = JSON.parse(line) } catch { return }
     if (o && typeof o.uuid === 'string' && wanted.has(o.uuid) && o.sid === sessionId && !anchors.has(o.uuid)) anchors.set(o.uuid, anchorOf(o))
   }
-  if (wanted.size) {
+  if (wanted.size && whole) {
+    for (const line of whole) { const x = line ? MIRROR_ROW_HEAD_JS.exec(line) : null; if (x && wanted.has(x[2]!)) see(line) }
+  } else if (wanted.size) {
     const argv = ['--no-config', '--no-ignore', '--hidden', '--fixed-strings', '--no-filename', '--no-line-number', '--no-heading', '--color', 'never']
     for (const u of [...wanted].slice(-400)) argv.push('-e', `"uuid":"${u}"`)
     const a = await rgRun($, [...argv, '--', ...rowFiles.map(f => f.path)], RECALL_RUN_MS)
@@ -2567,7 +2583,7 @@ async function markFreshAtStart($: EngineInterface): Promise<void> {
 
 let rgChecked = false
 async function checkRg($: EngineInterface): Promise<void> {
-  if (rgChecked || isWin) return // Windows searches the mirror through $.fs: no ripgrep to look for
+  if (rgChecked || isWin) return // Windows lists, searches and reads the mirror through $.fs (recall and assembly): no ripgrep to look for
   rgChecked = true
   try { await rgRun($, ['--version'], 5000) } catch (err) {
     try { $.ui.log(`chronicle: ${err instanceof RgMissing ? err.message : `could not run ripgrep (${why(err)})`}`) } catch {}
@@ -2583,7 +2599,7 @@ export const register: Register = on => {
     // command only the session fields are offered, and the description says so.
     const spec = recallSpec(cfg.archiveCommand.length > 0)
     try { await $.tool.register({ name: 'recall', description: spec.description, inputSchema: spec.inputSchema }) } catch (err) { warnOnce($, `recall tool not registered (${why(err)})`) }
-    // Session recall and assembly shell out to ripgrep: say so once, at the start, if it is missing.
+    // On Linux and macOS session recall and assembly shell out to ripgrep: say so once, at the start, if it is missing.
     try { await checkRg($) } catch {}
     // A session with no messages yet is one the mirror sees from its very first row: say so, so assembly may later
     // trust that the mirror starts where the session starts. A reload or a resume (messages already there) never marks.
